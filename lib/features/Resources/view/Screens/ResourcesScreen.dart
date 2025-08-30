@@ -4,19 +4,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:start/core/api_service/network_api_service_http.dart';
 import 'package:start/core/constants/app_constants.dart';
 import 'package:start/features/Resources/Bloc/bloc/resources_bloc.dart';
-import 'package:start/features/Resources/Models/AllItemsModel.dart';
-import 'package:start/features/Resources/Models/AllRoomsModel.dart';
-import 'package:start/features/Resources/view/Screens/AddItemScreen.dart';
-import 'package:start/features/Resources/view/Screens/AddNewFabricScreen.dart';
-import 'package:start/features/Resources/view/Screens/AddNewWoodScreen.dart';
-import 'package:start/features/Resources/view/Screens/AddRoomScreen.dart';
-import 'package:start/features/Resources/view/Screens/AllFabricScreen.dart';
-import 'package:start/features/Resources/view/Screens/AllWoodScreen.dart';
-import 'package:start/features/Resources/view/Screens/CategoriesScreen.dart';
-import 'package:start/features/Resources/view/Screens/EditItemScreen.dart';
-import 'package:start/features/Resources/view/Screens/EditRoomScreen.dart';
-import 'package:start/features/Resources/view/Screens/ItemTypesScreen.dart';
-import 'package:start/features/Resources/view/Screens/UploadGlbScreen.dart';
+import 'package:start/features/Resources/Models/ZeroItemsRooms.dart';
 
 class ResourcesScreen extends StatefulWidget {
   static const String routeName = '/resources';
@@ -56,45 +44,40 @@ class _ResourcesScreenState extends State<ResourcesScreen>
     if (_tabController.indexIsChanging) return;
 
     if (_tabController.index == 0 && !_itemsLoaded) {
-      _resourcesBloc.add(GetAllItemsEvent());
+      _resourcesBloc.add(GetZeroItemRoomsEvent());
     } else if (_tabController.index == 1 && !_roomsLoaded) {
-      _resourcesBloc.add(GetAllRoomsEvent());
+      _resourcesBloc.add(GetZeroItemRoomsEvent());
     }
   }
 
   void _handleRefresh() {
-    if (_tabController.index == 0) {
-      _resourcesBloc.add(GetAllItemsEvent());
-      setState(() {
-        _itemsLoaded = false;
-      });
-    } else if (_tabController.index == 1) {
-      _resourcesBloc.add(GetAllRoomsEvent());
-      setState(() {
-        _roomsLoaded = false;
-      });
-    }
+    _resourcesBloc.add(GetZeroItemRoomsEvent());
+    setState(() {
+      _itemsLoaded = false;
+      _roomsLoaded = false;
+    });
   }
 
-  void _showAddCategoryDialog(BuildContext context) {
+  void _showUpdateItemCountDialog(BuildContext context, Items item) {
     final _formKey = GlobalKey<FormState>();
-    final _nameController = TextEditingController();
+    final _countController = TextEditingController(text: item.count.toString());
 
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return BlocListener<ResourcesBloc, ResourcesState>(
           listener: (context, state) {
-            if (state is AddNewCategorySuccess) {
+            if (state is UpdateItemCountSuccess) {
               Navigator.of(context).pop();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'تمت إضافة التصنيف بنجاح',
+                    'تم تحديث الكمية بنجاح',
                     style: TextStyle(fontFamily: AppConstants.primaryFont),
                   ),
                 ),
               );
+              _resourcesBloc.add(GetZeroItemRoomsEvent());
             }
             if (state is ResourcesError) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -119,7 +102,7 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'إضافة تصنيف جديد',
+                      'تحديث كمية العنصر',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -128,10 +111,20 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                       ),
                     ),
                     const SizedBox(height: 20),
+                    Text(
+                      item.name ?? 'No Name',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontFamily: AppConstants.primaryFont,
+                        color: Theme.of(context).colorScheme.onBackground,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     TextFormField(
-                      controller: _nameController,
+                      controller: _countController,
+                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: 'اسم التصنيف',
+                        labelText: 'الكمية الجديدة',
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(AppConstants.cardRadius),
@@ -139,7 +132,10 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return 'يرجى إدخال اسم التصنيف';
+                          return 'يرجى إدخال الكمية';
+                        }
+                        if (int.tryParse(value) == null) {
+                          return 'يرجى إدخال رقم صحيح';
                         }
                         return null;
                       },
@@ -161,11 +157,10 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                         ElevatedButton(
                           onPressed: () {
                             if (_formKey.currentState!.validate()) {
-                              _resourcesBloc.add(
-                                AddNewCategoryEvent(
-                                  name: _nameController.text,
-                                ),
-                              );
+                              _resourcesBloc.add(UpdateItemCountEvent(
+                                id: item.id!,
+                                count: _countController.text,
+                              ));
                             }
                           },
                           child: Text(
@@ -186,26 +181,26 @@ class _ResourcesScreenState extends State<ResourcesScreen>
     );
   }
 
-  void _showAddItemTypeDialog(BuildContext context) {
+  void _showUpdateRoomCountDialog(BuildContext context, Rooms room) {
     final _formKey = GlobalKey<FormState>();
-    final _nameController = TextEditingController();
-    final _descriptionController = TextEditingController();
+    final _countController = TextEditingController(text: room.count.toString());
 
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return BlocListener<ResourcesBloc, ResourcesState>(
           listener: (context, state) {
-            if (state is AddItemTypeSuccess) {
+            if (state is UpdateRoomCountSuccess) {
               Navigator.of(context).pop();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'تم إضافة نوع العنصر بنجاح',
+                    'تم تحديث الكمية بنجاح',
                     style: TextStyle(fontFamily: AppConstants.primaryFont),
                   ),
                 ),
               );
+              _resourcesBloc.add(GetZeroItemRoomsEvent());
             }
             if (state is ResourcesError) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -230,7 +225,7 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'إضافة نوع عنصر جديد',
+                      'تحديث كمية الغرفة',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -239,27 +234,20 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                       ),
                     ),
                     const SizedBox(height: 20),
-                    TextFormField(
-                      controller: _nameController,
-                      decoration: InputDecoration(
-                        labelText: 'اسم النوع',
-                        border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppConstants.cardRadius),
-                        ),
+                    Text(
+                      room.name ?? 'No Name',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontFamily: AppConstants.primaryFont,
+                        color: Theme.of(context).colorScheme.onBackground,
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'يرجى إدخال اسم النوع';
-                        }
-                        return null;
-                      },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
                     TextFormField(
-                      controller: _descriptionController,
+                      controller: _countController,
+                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: 'الوصف',
+                        labelText: 'الكمية الجديدة',
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(AppConstants.cardRadius),
@@ -267,7 +255,10 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return 'يرجى إدخال وصف النوع';
+                          return 'يرجى إدخال الكمية';
+                        }
+                        if (int.tryParse(value) == null) {
+                          return 'يرجى إدخال رقم صحيح';
                         }
                         return null;
                       },
@@ -289,19 +280,16 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                         ElevatedButton(
                           onPressed: () {
                             if (_formKey.currentState!.validate()) {
-                              _resourcesBloc.add(
-                                AddItemTypeEvent(
-                                  name: _nameController.text,
-                                  description: _descriptionController.text,
-                                ),
-                              );
+                              _resourcesBloc.add(UpdateRoomCountEvent(
+                                id: room.id!,
+                                count: _countController.text,
+                              ));
                             }
                           },
                           child: Text(
                             'حفظ',
-                            style: TextStyle(
-                              fontFamily: AppConstants.primaryFont,
-                            ),
+                            style:
+                                TextStyle(fontFamily: AppConstants.primaryFont),
                           ),
                         ),
                       ],
@@ -316,133 +304,151 @@ class _ResourcesScreenState extends State<ResourcesScreen>
     );
   }
 
-  void _showAddOptionsDialog(BuildContext context) {
+  void _showUpdatePriceTimeDialog(
+      BuildContext context, dynamic item, String type) {
+    final _formKey = GlobalKey<FormState>();
+    final _priceController = TextEditingController(text: item.price.toString());
+    final _timeController = TextEditingController(text: item.time.toString());
+
     showDialog(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'إضافة جديد',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: AppConstants.primaryFont,
-                    color: Theme.of(context).colorScheme.onBackground,
+      builder: (BuildContext context) {
+        return BlocListener<ResourcesBloc, ResourcesState>(
+          listener: (context, state) {
+            if (state is UpdatePriceTimeSuccess) {
+              Navigator.of(context).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'تم تحديث السعر والوقت بنجاح',
+                    style: TextStyle(fontFamily: AppConstants.primaryFont),
                   ),
                 ),
-                const SizedBox(height: 20),
-                _buildOptionButton(
-                  dialogContext,
-                  icon: Icons.chair,
-                  label: 'إضافة عنصر جديد',
-                  onTap: () {
-                    Navigator.of(dialogContext).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => BlocProvider.value(
-                          value: _resourcesBloc,
-                          child: const AddItemScreen(),
-                        ),
-                      ),
-                    );
-                  },
+              );
+              _resourcesBloc.add(GetZeroItemRoomsEvent());
+            }
+            if (state is ResourcesError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    state.message,
+                    style: TextStyle(fontFamily: AppConstants.primaryFont),
+                  ),
                 ),
-                const SizedBox(height: 12),
-                _buildOptionButton(
-                  dialogContext,
-                  icon: Icons.room,
-                  label: 'إضافة غرفة جديدة',
-                  onTap: () {
-                    Navigator.of(dialogContext).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => BlocProvider.value(
-                          value: _resourcesBloc,
-                          child: const AddRoomScreen(),
-                        ),
+              );
+            }
+          },
+          child: Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppConstants.cardRadius),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'تحديث السعر والوقت',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        fontFamily: AppConstants.primaryFont,
+                        color: Theme.of(context).colorScheme.onBackground,
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                _buildOptionButton(
-                  dialogContext,
-                  icon: Icons.model_training,
-                  label: 'رفع نموذج 3D',
-                  onTap: () {
-                    Navigator.of(dialogContext).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => BlocProvider.value(
-                          value: _resourcesBloc,
-                          child: const UploadGlbScreen(),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(
-                    'إلغاء',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onBackground,
-                      fontFamily: AppConstants.primaryFont,
                     ),
-                  ),
+                    const SizedBox(height: 20),
+                    Text(
+                      item.name ?? 'No Name',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontFamily: AppConstants.primaryFont,
+                        color: Theme.of(context).colorScheme.onBackground,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      controller: _priceController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'السعر الجديد',
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.cardRadius),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'يرجى إدخال السعر';
+                        }
+                        if (int.tryParse(value) == null) {
+                          return 'يرجى إدخال رقم صحيح';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _timeController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'الوقت الجديد (دقائق)',
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.cardRadius),
+                        ),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'يرجى إدخال الوقت';
+                        }
+                        if (int.tryParse(value) == null) {
+                          return 'يرجى إدخال رقم صحيح';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(
+                            'إلغاء',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onBackground,
+                              fontFamily: AppConstants.primaryFont,
+                            ),
+                          ),
+                        ),
+                        ElevatedButton(
+                          onPressed: () {
+                            if (_formKey.currentState!.validate()) {
+                              _resourcesBloc.add(UpdatePriceTimeEvent(
+                                id: item.id!,
+                                type: type,
+                                price: _priceController.text,
+                                time: _timeController.text,
+                              ));
+                            }
+                          },
+                          child: Text(
+                            'حفظ',
+                            style:
+                                TextStyle(fontFamily: AppConstants.primaryFont),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildOptionButton(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(AppConstants.cardRadius),
-          border: Border.all(
-            color: Theme.of(context).dividerColor.withOpacity(0.2),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              color: Theme.of(context).primaryColor,
-            ),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 16,
-                fontFamily: AppConstants.primaryFont,
-                color: Theme.of(context).colorScheme.onBackground,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -458,10 +464,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: _buildAppBar(context, textColor),
         body: _buildBody(context, textColor),
-        floatingActionButton: FloatingActionButton(
-          onPressed: () => _showAddOptionsDialog(context),
-          child: const Icon(Icons.add),
-        ),
       ),
     );
   }
@@ -482,42 +484,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
         unselectedLabelColor: Colors.grey,
       ),
       actions: [
-        IconButton(
-          icon: const Icon(Icons.category_outlined),
-          tooltip: 'أنواع العناصر',
-          onPressed: () {
-            Navigator.of(context).pushNamed(ItemTypesScreen.routeName);
-            // or:
-            // Navigator.of(context).push(
-            //   MaterialPageRoute(builder: (_) => const ItemTypesScreen()),
-            // );
-          },
-        ),
-        IconButton(
-          icon: const Icon(Icons.list_alt_outlined),
-          tooltip: 'التصنيفات',
-          onPressed: () {
-            Navigator.of(context).pushNamed(CategoriesScreen.routeName);
-            // or:
-            // Navigator.of(context).push(
-            //   MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-            // );
-          },
-        ),
-        IconButton(
-          icon: const Icon(Icons.forest_outlined),
-          tooltip: 'All Wood',
-          onPressed: () {
-            Navigator.of(context).pushNamed(AllWoodScreen.routeName);
-          },
-        ),
-        IconButton(
-          icon: const Icon(Icons.line_style_outlined),
-          tooltip: 'All Fabric',
-          onPressed: () {
-            Navigator.of(context).pushNamed(AllFabricScreen.routeName);
-          },
-        ),
         IconButton(
           icon: const Icon(Icons.refresh),
           onPressed: _handleRefresh,
@@ -541,18 +507,16 @@ class _ResourcesScreenState extends State<ResourcesScreen>
   Widget _buildItemsList(BuildContext context, Color textColor) {
     return BlocConsumer<ResourcesBloc, ResourcesState>(
       listener: (context, state) {
-        if (state is GetAllItemsSuccess) {
+        if (state is GetResourcesSuccess) {
           _itemsLoaded = true;
         }
       },
       builder: (context, state) {
-        if (state is ResourcesLoading) {
+        if (state is ResourcesLoding) {
           return _buildShimmerLoader();
         }
-        if (state is GetAllItemsSuccess) {
-          print('the item is : ${state.allItemsModel}');
-
-          return _buildItemsListView(state.allItemsModel, textColor);
+        if (state is GetResourcesSuccess) {
+          return _buildItemsListView(state.resources, textColor);
         }
         if (state is ResourcesError) {
           return _buildErrorWidget(state.message, textColor);
@@ -560,7 +524,7 @@ class _ResourcesScreenState extends State<ResourcesScreen>
         // Initial state - load items
         if (!_itemsLoaded) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _resourcesBloc.add(GetAllItemsEvent());
+            _resourcesBloc.add(GetZeroItemRoomsEvent());
           });
         }
         return _buildShimmerLoader();
@@ -568,8 +532,8 @@ class _ResourcesScreenState extends State<ResourcesScreen>
     );
   }
 
-  Widget _buildItemsListView(AllItemsModel items, Color textColor) {
-    if (items.items == null || items.items!.isEmpty) {
+  Widget _buildItemsListView(ZeroItemsRooms resources, Color textColor) {
+    if (resources.items == null || resources.items!.isEmpty) {
       return Center(
         child: Text(
           'لا يوجد عناصر حالياً',
@@ -583,9 +547,9 @@ class _ResourcesScreenState extends State<ResourcesScreen>
 
     return ListView.builder(
       padding: const EdgeInsets.all(AppConstants.sectionPadding),
-      itemCount: items.items!.length,
+      itemCount: resources.items!.length,
       itemBuilder: (context, index) {
-        final item = items.items![index];
+        final item = resources.items![index];
         return Container(
           margin: const EdgeInsets.only(bottom: AppConstants.elementSpacing),
           decoration: BoxDecoration(
@@ -600,20 +564,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
             ],
           ),
           child: ListTile(
-            leading: CircleAvatar(
-              radius: 25,
-              backgroundColor: Colors.transparent,
-              backgroundImage:
-                  item.imageUrl != null && item.imageUrl!.isNotEmpty
-                      ? NetworkImage(item.imageUrl!)
-                      : null,
-              child: item.imageUrl == null || item.imageUrl!.isEmpty
-                  ? Icon(
-                      Icons.chair,
-                      color: Theme.of(context).primaryColor,
-                    )
-                  : null,
-            ),
             title: Text(
               item.name ?? 'No Name',
               style: TextStyle(
@@ -625,13 +575,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.description ?? 'No Description',
-                  style: TextStyle(
-                    color: textColor.withOpacity(0.7),
-                    fontFamily: AppConstants.primaryFont,
-                  ),
-                ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -664,8 +607,65 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                         fontSize: 12,
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Icon(
+                      Icons.inventory,
+                      size: 14,
+                      color: textColor.withOpacity(0.7),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${item.count ?? 'N/A'}',
+                      style: TextStyle(
+                        color: textColor.withOpacity(0.7),
+                        fontFamily: AppConstants.primaryFont,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
+                if (item.wood != null && item.wood!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        Icons.forest,
+                        size: 14,
+                        color: textColor.withOpacity(0.7),
+                      ),
+                      Text(
+                        'أخشاب: ${item.wood!.map((w) => '${w.woodType} (${w.woodColor})').join(', ')}',
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.7),
+                          fontFamily: AppConstants.primaryFont,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (item.fabric != null && item.fabric!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        Icons.texture,
+                        size: 14,
+                        color: textColor.withOpacity(0.7),
+                      ),
+                      Text(
+                        'أقمشة: ${item.fabric!.map((f) => '${f.fabricType} (${f.fabricColor})').join(', ')}',
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.7),
+                          fontFamily: AppConstants.primaryFont,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
             trailing: Row(
@@ -676,31 +676,15 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                     Icons.edit,
                     color: Theme.of(context).primaryColor,
                   ),
-                  onPressed: () {
-                    if (item != null) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => BlocProvider.value(
-                            value: _resourcesBloc,
-                            child: EditItemScreen(item: item),
-                          ),
-                        ),
-                      );
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Cannot edit a null item')),
-                      );
-                    }
-                  },
+                  onPressed: () =>
+                      _showUpdatePriceTimeDialog(context, item, 'item'),
                 ),
                 IconButton(
                   icon: Icon(
-                    Icons.delete,
-                    color: Theme.of(context).colorScheme.error,
+                    Icons.inventory,
+                    color: Theme.of(context).primaryColor,
                   ),
-                  onPressed: () =>
-                      _showDeleteItemConfirmationDialog(context, item),
+                  onPressed: () => _showUpdateItemCountDialog(context, item),
                 ),
               ],
             ),
@@ -713,16 +697,16 @@ class _ResourcesScreenState extends State<ResourcesScreen>
   Widget _buildRoomsList(BuildContext context, Color textColor) {
     return BlocConsumer<ResourcesBloc, ResourcesState>(
       listener: (context, state) {
-        if (state is GetAllRoomsSuccess) {
+        if (state is GetResourcesSuccess) {
           _roomsLoaded = true;
         }
       },
       builder: (context, state) {
-        if (state is ResourcesLoading) {
+        if (state is ResourcesLoding) {
           return _buildShimmerLoader();
         }
-        if (state is GetAllRoomsSuccess) {
-          return _buildRoomsListView(state.allRoomsModel, textColor);
+        if (state is GetResourcesSuccess) {
+          return _buildRoomsListView(state.resources, textColor);
         }
         if (state is ResourcesError) {
           return _buildErrorWidget(state.message, textColor);
@@ -730,7 +714,7 @@ class _ResourcesScreenState extends State<ResourcesScreen>
         // Initial state - load rooms
         if (!_roomsLoaded) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            _resourcesBloc.add(GetAllRoomsEvent());
+            _resourcesBloc.add(GetZeroItemRoomsEvent());
           });
         }
         return _buildShimmerLoader();
@@ -738,8 +722,8 @@ class _ResourcesScreenState extends State<ResourcesScreen>
     );
   }
 
-  Widget _buildRoomsListView(AllRoomsModel rooms, Color textColor) {
-    if (rooms.rooms == null || rooms.rooms!.isEmpty) {
+  Widget _buildRoomsListView(ZeroItemsRooms resources, Color textColor) {
+    if (resources.rooms == null || resources.rooms!.isEmpty) {
       return Center(
         child: Text(
           'لا يوجد غرف حالياً',
@@ -753,9 +737,9 @@ class _ResourcesScreenState extends State<ResourcesScreen>
 
     return ListView.builder(
       padding: const EdgeInsets.all(AppConstants.sectionPadding),
-      itemCount: rooms.rooms!.length,
+      itemCount: resources.rooms!.length,
       itemBuilder: (context, index) {
-        final room = rooms.rooms![index];
+        final room = resources.rooms![index];
         return Container(
           margin: const EdgeInsets.only(bottom: AppConstants.elementSpacing),
           decoration: BoxDecoration(
@@ -770,20 +754,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
             ],
           ),
           child: ListTile(
-            leading: CircleAvatar(
-              radius: 25,
-              backgroundColor: Colors.transparent,
-              backgroundImage:
-                  room.imageUrl != null && room.imageUrl!.isNotEmpty
-                      ? NetworkImage(room.imageUrl!)
-                      : null,
-              child: room.imageUrl == null || room.imageUrl!.isEmpty
-                  ? Icon(
-                      Icons.room,
-                      color: Theme.of(context).primaryColor,
-                    )
-                  : null,
-            ),
             title: Text(
               room.name ?? 'No Name',
               style: TextStyle(
@@ -795,13 +765,6 @@ class _ResourcesScreenState extends State<ResourcesScreen>
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  room.description ?? 'No Description',
-                  style: TextStyle(
-                    color: textColor.withOpacity(0.7),
-                    fontFamily: AppConstants.primaryFont,
-                  ),
-                ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
@@ -834,8 +797,65 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                         fontSize: 12,
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Icon(
+                      Icons.inventory,
+                      size: 14,
+                      color: textColor.withOpacity(0.7),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${room.count ?? 'N/A'}',
+                      style: TextStyle(
+                        color: textColor.withOpacity(0.7),
+                        fontFamily: AppConstants.primaryFont,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
+                if (room.wood != null) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        Icons.forest,
+                        size: 14,
+                        color: textColor.withOpacity(0.7),
+                      ),
+                      Text(
+                        'خشب: ${room.wood!.type} (${room.wood!.color})',
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.7),
+                          fontFamily: AppConstants.primaryFont,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (room.fabric != null) ...[
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      Icon(
+                        Icons.texture,
+                        size: 14,
+                        color: textColor.withOpacity(0.7),
+                      ),
+                      Text(
+                        'قماش: ${room.fabric!.type} (${room.fabric!.color})',
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.7),
+                          fontFamily: AppConstants.primaryFont,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
             trailing: Row(
@@ -846,24 +866,15 @@ class _ResourcesScreenState extends State<ResourcesScreen>
                     Icons.edit,
                     color: Theme.of(context).primaryColor,
                   ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => BlocProvider.value(
-                          value: _resourcesBloc,
-                          child: EditRoomScreen(room: room),
-                        ),
-                      ),
-                    );
-                  },
+                  onPressed: () =>
+                      _showUpdatePriceTimeDialog(context, room, 'room'),
                 ),
                 IconButton(
                   icon: Icon(
-                    Icons.delete,
-                    color: Theme.of(context).colorScheme.error,
+                    Icons.inventory,
+                    color: Theme.of(context).primaryColor,
                   ),
-                  onPressed: () =>
-                      _showDeleteRoomConfirmationDialog(context, room),
+                  onPressed: () => _showUpdateRoomCountDialog(context, room),
                 ),
               ],
             ),
@@ -896,122 +907,28 @@ class _ResourcesScreenState extends State<ResourcesScreen>
 
   Widget _buildErrorWidget(String message, Color textColor) {
     return Center(
-      child: Text(
-        message,
-        style: TextStyle(color: textColor),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            message,
+            style: TextStyle(
+              color: textColor,
+              fontFamily: AppConstants.primaryFont,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: _handleRefresh,
+            child: Text(
+              'إعادة المحاولة',
+              style: TextStyle(
+                fontFamily: AppConstants.primaryFont,
+              ),
+            ),
+          ),
+        ],
       ),
-    );
-  }
-
-  void _showDeleteItemConfirmationDialog(BuildContext context, Items item) {
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: Text(
-            'حذف العنصر',
-            style: TextStyle(
-              fontFamily: AppConstants.primaryFont,
-            ),
-          ),
-          content: Text(
-            'هل أنت متأكد من أنك تريد حذف هذا العنصر؟',
-            style: TextStyle(
-              fontFamily: AppConstants.primaryFont,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(
-                'إلغاء',
-                style: TextStyle(
-                  fontFamily: AppConstants.primaryFont,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                _resourcesBloc.add(DeleteItemEvent(id: item.id!));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'سيتم حذف العنصر قريباً',
-                      style: TextStyle(fontFamily: AppConstants.primaryFont),
-                    ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-              ),
-              child: Text(
-                'حذف',
-                style: TextStyle(
-                  fontFamily: AppConstants.primaryFont,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showDeleteRoomConfirmationDialog(BuildContext context, Rooms room) {
-    showDialog(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: Text(
-            'حذف الغرفة',
-            style: TextStyle(
-              fontFamily: AppConstants.primaryFont,
-            ),
-          ),
-          content: Text(
-            'هل أنت متأكد من أنك تريد حذف هذه الغرفة؟',
-            style: TextStyle(
-              fontFamily: AppConstants.primaryFont,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(
-                'إلغاء',
-                style: TextStyle(
-                  fontFamily: AppConstants.primaryFont,
-                ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                _resourcesBloc.add(DeleteRoomEvent(id: room.id!));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'سيتم حذف الغرفة قريباً',
-                      style: TextStyle(fontFamily: AppConstants.primaryFont),
-                    ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-              ),
-              child: Text(
-                'حذف',
-                style: TextStyle(
-                  fontFamily: AppConstants.primaryFont,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 
